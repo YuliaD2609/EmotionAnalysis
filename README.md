@@ -19,37 +19,38 @@ Firstly, while the first analyses on CK+ and RAVDESS also included `surprise`, t
 
 1. **Face Detection & Standardized Naming:** Faces were cropped into square bounding boxes using OpenCV YuNet and standardized to the CK+ naming convention (`<SubjectID>_<SessionID>_<FrameIdx>.png`, e.g., `S011_003_00000012.png`, `A01_001_00000000.png`, `C1001_001_00000000.png`) so that every session is grouped accurately while preserving actor and dataset identity.
 2. **Progressive Resolution Standardization (up to `128x128`):** Across the experimental iterations, input resolution was progressively increased to capture finer facial muscle cues without losing detail:
+
    | Stage / Experiment | Resolution & Channels | Interpolation & Preprocessing | Rationale |
    | :--- | :---: | :--- | :--- |
    | **Face Extraction (YuNet)** | Native RGB (`IMG_SIZE = None`) | Square face crops saved at original resolution | Avoided premature quality loss before training |
    | **Experiments 1–4** | `48x48x1` (Grayscale) | Standard resize / `INTER_AREA` for downscaling | Matched classic CK+ dimensions |
    | **Experiments 5–6** | `64x64x1` (Grayscale) | `INTER_AREA` for downscaling | Preserved more detail after adding CREMA-D |
-   | **Experiment 7** | `128x128x3` (RGB) | `INTER_LANCZOS4` (upscale) / `INTER_AREA` (downscale) | Increased spatial detail but sensitive to lighting/color shifts |
    | **Final Model** | **`128x128x1` (Grayscale)** | `INTER_LANCZOS4` (CK+) / `INTER_AREA` (RAVDESS, CREMA-D) + **CLAHE** | Combined high spatial resolution with lighting normalization |
-4. **Illumination Normalization:** Converted frames to grayscale and applied Contrast Limited Adaptive Histogram Equalization (`clipLimit=2.0`, `tileGridSize=(8, 8)`) to harmonize contrast and lighting variations across the three recording environments.
-5. **Sequence-Consistent Data Augmentation:** During training, identical random transformations (horizontal flip, rotation, translation and brightness shifts) are applied across all 3 frames of a sequence to preserve temporal coherence.
+
+3. **Illumination Normalization:** Converted frames to grayscale and applied Contrast Limited Adaptive Histogram Equalization (`clipLimit=2.0`, `tileGridSize=(8, 8)`) to harmonize contrast and lighting variations across the three recording environments.
+4. **Sequence-Consistent Data Augmentation:** During training, identical random transformations (horizontal flip, rotation, translation and brightness shifts) are applied across all 3 frames of a sequence to preserve temporal coherence.
 
 ---
 
 ## Model Architecture (`CNN-BiLSTM`)
-The network is designed to capture both local facial muscle configurations and temporal evolution across the 3 frames (with `recurrent_activation="hard_sigmoid"` for GPU compatibility). It combines a TimeDistributed 4-Block DCN* for spatial feature extraction with stacked Bidirectional LSTMs for temporal sequence modeling. Every architectural choice and hyperparameter was calibrated across all the experiments to maximize generalization:
+The network is designed to capture both local facial muscle configurations and temporal evolution across the 3 frames (with `recurrent_activation="hard_sigmoid"` for GPU compatibility). It combines a TimeDistributed 4-Block DCNN for spatial feature extraction with stacked Bidirectional LSTMs for temporal sequence modeling. Every architectural choice and hyperparameter was calibrated across all the experiments to maximize generalization:
 
-* **Spatial Feature Extractor (`TimeDistributed` 4-Block DCNN):**
-  * **Filter Hierarchy (`32 -> 64 -> 128 -> 256`):** Progressively doubles channel depth from low-level edges to high-level facial features (eyebrows, eyes, mouth corners). Reduced from the initial `64 -> 512` baseline to cut parameter count and prevent memorizing actor-specific identities.
-  * **Double `3x3` `Conv2D` (`padding="same"`):** Two stacked `3x3` kernels achieve the receptive field of a `5x5` convolution with fewer parameters and stronger non-linearity, while `"same"` padding preserves border features.
-  * **`ELU` Activation, `he_normal` Initialization, `BatchNormalization`:** `ELU` avoids dying gradients by allowing smooth negative activations, paired with variance-preserving `he_normal` initialization and `BatchNormalization` after every convolution to stabilize training across heterogeneous datasets.
-  * **`L2(1e-4)` Weight Decay:** Penalizes large weights across convolutional, recurrent, and dense layers to not have overfitting on the training subjects.
-  * **Calibrated `Dropout` (`0.15 -> 0.20 -> 0.25 -> 0.25` after `MaxPooling2D(2, 2)`):** Regularizes feature maps while avoiding the underfitting observed in Experiment 07 when heavy dropout (`0.30–0.35`) was placed directly before global pooling.
-  * **`GlobalAveragePooling2D()`:** Replaces `GlobalMaxPool2D()` so spatial maps are aggregated rather than letting single extreme local peaks (such as open-mouth speech frames) dominate the representation.
+- **Spatial Feature Extractor (`TimeDistributed` 4-Block DCNN):**
+  - **Filter Hierarchy (`32 -> 64 -> 128 -> 256`):** Progressively doubles channel depth from low-level edges to high-level facial features (eyebrows, eyes, mouth corners). Reduced from the initial `64 -> 512` baseline to cut parameter count and prevent memorizing actor-specific identities.
+  - **Double `3x3` `Conv2D` (`padding="same"`):** Two stacked `3x3` kernels achieve the receptive field of a `5x5` convolution with fewer parameters and stronger non-linearity, while `"same"` padding preserves border features.
+  - **`ELU` Activation, `he_normal` Initialization, `BatchNormalization`:** `ELU` avoids dying gradients by allowing smooth negative activations, paired with variance-preserving `he_normal` initialization and `BatchNormalization` after every convolution to stabilize training across heterogeneous datasets.
+  - **`L2(1e-4)` Weight Decay:** Penalizes large weights across convolutional, recurrent, and dense layers to prevent overfitting on the training subjects.
+  - **Calibrated `Dropout` (`0.15 -> 0.20 -> 0.25 -> 0.25` after `MaxPooling2D(2, 2)`):** Regularizes feature maps while avoiding the underfitting observed in earlier iterations when heavier dropout (`0.30–0.35`) was placed directly before global pooling.
+  - **`GlobalAveragePooling2D()`:** Replaces `GlobalMaxPool2D()` so spatial maps are aggregated rather than letting single extreme local peaks (such as open-mouth speech frames) dominate the representation.
 
-* **Temporal Sequence Encoder:**
-  * **`Bidirectional(LSTM(64, return_sequences=True))`, `Dropout(0.25)`:** Processes the 3 chronological frames both forward (onset $\rightarrow$ apex) and backward (apex $\rightarrow$ onset), preserving all 3 time steps for the second recurrent layer.
-  * **`Bidirectional(LSTM(32, return_sequences=False))`, `Dropout(0.25)`:** Compresses the spatio-temporal sequence into a compact 64-dimensional context vector (`32` forward + `32` backward). Both LSTMs use `recurrent_activation="hard_sigmoid"` for hardware compatibility with DirectML GPU execution.
+- **Temporal Sequence Encoder:**
+  - **`Bidirectional(LSTM(64, return_sequences=True))`, `Dropout(0.25)`:** Processes the 3 chronological frames both forward (onset $\rightarrow$ apex) and backward (apex $\rightarrow$ onset), preserving all 3 time steps for the second recurrent layer.
+  - **`Bidirectional(LSTM(32, return_sequences=False))`, `Dropout(0.25)`:** Compresses the spatio-temporal sequence into a compact 64-dimensional context vector (`32` forward + `32` backward). Both LSTMs use `recurrent_activation="hard_sigmoid"` for hardware compatibility with DirectML GPU execution.
 
-* **Classification Head & Training Calibration:**
-  * **`Dense(64, activation="elu")`, `BatchNormalization`, `Dropout(0.35)`, `Dense(4, activation="softmax")`:** Mixes spatio-temporal features non-linearly before outputting class probabilities.
-  * **Optimization & Loss Calibration:** Trained with `Adam(lr=0.0008)`, `CategoricalCrossentropy(label_smoothing=0.03)`, `ReduceLROnPlateau(factor=0.7, patience=8, min_lr=1e-6)`, `EarlyStopping(patience=35)`, and balanced class weights with a `1.12x` multiplier on `fear` to prevent minority-class collapse into `sadness`.
-
+- **Classification Head & Training Calibration:**
+  - **`Dense(64, activation="elu")`, `BatchNormalization`, `Dropout(0.35)`, `Dense(4, activation="softmax")`:** Mixes spatio-temporal features non-linearly before outputting class probabilities.
+  - **Optimization & Loss Calibration:** Trained with `Adam(lr=0.0008)`, `CategoricalCrossentropy(label_smoothing=0.03)`, `ReduceLROnPlateau(factor=0.7, patience=8, min_lr=1e-6)`, `EarlyStopping(patience=35)`, and balanced class weights with a `1.12x` multiplier on `fear` to prevent minority-class collapse into `sadness`.
+  
 ---
 
 ## Experimental Progression
@@ -64,8 +65,7 @@ The final pipeline was developed iteratively across eight controlled experiments
 | **4** | `experiments/04_regularized_aug_ck_ravdess` | CK+ + RAVDESS | Improved face crops, compact DCNN (`32->256`), `L2(1e-4)`, sequence consistent augmentation | Stabilized training curves and improved generalization on unseen actors |
 | **5** | `experiments/05_regularized_aug_with_cremad` | CK+ + RAVDESS + CREMA-D | Standardized on 4 shared emotions at `64x64x1`, replaced undersampling with balanced class weights in the loss | Retained 100% of available data without discarding majority-class clips and evaluated on full unclipped test splits |
 | **6** | `experiments/06_stratified_datasets_split` | CK+ + RAVDESS + CREMA-D | Joint `dataset + emotion` stratification inside `StratifiedGroupKFold` | Guaranteed proportional 80/20 train/test distribution for every dataset and emotion with zero actor overlap. Single fold evaluation remained sensitive to which subjects landed in the 20% test split and has limited fine muscle discrimination |
-| **7** | `experiments/07_5Fold_rgb` | CK+ + RAVDESS + CREMA-D | Full 5-Fold CV, `128x128x3` RGB (`INTER_LANCZOS4` / `INTER_AREA`), `GlobalMaxPool2D`, heavy dropout (`0.30–0.50`), `label_smoothing=0.05` | RGB lighting shifts and excessive dropout caused underfitting and `fear` collapse |
-| **8** | `train_final_5fold` | CK+ + RAVDESS + CREMA-D | 5-Fold CV, `128x128x1`, CLAHE, `GlobalAveragePooling2D`, reduced dropout (`0.15–0.35`), `Adam(lr=8e-4)`, `label_smoothing=0.03`, `1.12x` `fear` weight | **74.01% (± 3.05%)** mean accuracy across all 1,663 sequences |
+| **7** | `train_final_5fold` | CK+ + RAVDESS + CREMA-D | 5-Fold CV, `128x128x1`, CLAHE, `GlobalAveragePooling2D`, reduced dropout (`0.15–0.35`), `Adam(lr=8e-4)`, `label_smoothing=0.03`, `1.12x` `fear` weight | **74.01% (± 3.05%)** mean accuracy across all 1,663 sequences |
 
 ---
 

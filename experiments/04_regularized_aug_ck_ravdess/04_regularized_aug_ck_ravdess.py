@@ -74,12 +74,8 @@ def get_person_id(seq_id):
         # RAVDESS: 'A01V01' -> 'A01'
         return seq_id.split("V", 1)[0]
 
-    if seq_id.startswith("C") and "V" in seq_id:
-        # CREMA-D: 'C1001V0000' -> 'C1001'
-        return seq_id.split("V", 1)[0]
-
     if seq_id.startswith("S"):
-        # CK+: 'S010' stays 'S010' (strip 'V...' if present)
+        # CK+: 'S010' stays 'S010'
         return seq_id.split("V", 1)[0] if "V" in seq_id else seq_id
 
     # Fallback for any other naming format
@@ -262,7 +258,7 @@ def build_dcnn(input_shape=(48, 48, 1)):
     return net
 
 def build_cnn_bilstm(input_shape=(3, 48, 48, 1), num_classes=5):
-    #Combines TimeDistributed compact DCNN with stacked Bidirectional LSTMs
+    # Combines TimeDistributed compact DCNN with stacked Bidirectional LSTMs
     reg = l2(L2_REG)
     dcnn = build_dcnn(input_shape[1:])
     model = Sequential(name="convolutional_Bidirectional_LSTM")
@@ -316,7 +312,7 @@ if __name__ == "__main__":
     print("Computed Class Weights (Train):", {CLASSES[k]: round(v, 4) for k, v in class_weight_dict.items()})
 
     # Nadam(lr=0.001) and categorical_crossentropy kept identical to Script 03 for fair comparison.
-    print("\n[START] Initializing compact model...")
+    print("\nInitializing compact model...")
     model = build_cnn_bilstm(INPUT_SHAPE, num_classes=len(CLASSES))
     model.compile(
         loss="categorical_crossentropy",

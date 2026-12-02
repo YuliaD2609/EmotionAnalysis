@@ -64,12 +64,8 @@ def get_person_id(seq_id):
         # RAVDESS: 'A01V01' -> 'A01'
         return seq_id.split("V", 1)[0]
 
-    if seq_id.startswith("C") and "V" in seq_id:
-        # CREMA-D: 'C1001V0000' -> 'C1001'
-        return seq_id.split("V", 1)[0]
-
     if seq_id.startswith("S"):
-        # CK+: 'S010' stays 'S010'; if a video suffix like 'V...' is present, strip it
+        # CK+: 'S010' stays 'S010'
         return seq_id.split("V", 1)[0] if "V" in seq_id else seq_id
 
     # Fallback for any other naming convention
