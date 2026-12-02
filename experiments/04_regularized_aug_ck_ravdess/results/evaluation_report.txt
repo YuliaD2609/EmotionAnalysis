@@ -1,0 +1,27 @@
+=== EVALUATION REPORT ===
+Balance Classes: True | Augmentation: True | L2: 0.0001
+Train sequences: 895 (unique persons: 100)
+Test sequences:  190 (unique persons: 26)
+Completed epochs: 100/100
+Test Accuracy: 68.42% | Test Loss: 1.2150
+
+--- Classification Report ---
+              precision    recall  f1-score   support
+
+    surprise       1.00      0.58      0.73        38
+       happy       0.89      0.89      0.89        38
+       anger       0.87      0.53      0.66        38
+     sadness       0.53      0.63      0.58        38
+        fear       0.48      0.79      0.60        38
+
+    accuracy                           0.68       190
+   macro avg       0.76      0.68      0.69       190
+weighted avg       0.76      0.68      0.69       190
+
+--- Confusion Matrix (rows=true, cols=pred) ---
+Classes: ['surprise', 'happy', 'anger', 'sadness', 'fear']
+[[22  3  1  2 10]
+ [ 0 34  0  2  2]
+ [ 0  1 20 10  7]
+ [ 0  0  1 24 13]
+ [ 0  0  1  7 30]]
