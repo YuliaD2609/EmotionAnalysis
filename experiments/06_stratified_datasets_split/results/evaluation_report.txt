@@ -1,0 +1,29 @@
+EVALUATION REPORT
+Classes: ['happy', 'anger', 'sadness', 'fear'] Input shape: (3, 64, 64, 1)
+Train sequences: 1295 (169 persons)
+Test sequences:  368 (42 persons)
+
+Dataset and Class Split (Train vs Test)
+CK+      Train:  135 (80.8%, 78 subj) | Test:  32 (19.2%, 18 subj) | [happy: 55/14, anger: 36/9, sadness: 22/6, fear: 22/3]
+RAVDESS  Train:  576 (75.0%, 18 subj) | Test: 192 (25.0%,  6 subj) | [happy: 144/48, anger: 144/48, sadness: 144/48, fear: 144/48]
+CREMA-D  Train:  584 (80.2%, 73 subj) | Test: 144 (19.8%, 18 subj) | [happy: 146/36, anger: 146/36, sadness: 146/36, fear: 146/36]
+
+Test Accuracy: 65.22% | Test Loss: 1.0900
+
+Classification Report
+              precision    recall  f1-score   support
+
+       happy       0.77      0.96      0.85        98
+       anger       0.68      0.70      0.69        93
+     sadness       0.54      0.74      0.62        90
+        fear       0.56      0.16      0.25        87
+
+    accuracy                           0.65       368
+   macro avg       0.64      0.64      0.60       368
+weighted avg       0.64      0.65      0.61       368
+
+Confusion Matrix
+[[94  2  2  0]
+ [ 9 65 14  5]
+ [ 6 11 67  6]
+ [13 18 42 14]]
