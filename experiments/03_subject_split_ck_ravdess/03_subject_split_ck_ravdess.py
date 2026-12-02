@@ -164,12 +164,17 @@ def balance_indices(indices, y_int, seed=42):
 
 # cnn + bilstm model
 # The internal network layers and sizes are the same as before to observe the true performance by removing actor leakage,
-#  showing the overfitting when tested on unseen people.
+# showing the overfitting when tested on unseen people.
 def build_cnn(input_shape=(48, 48, 1)):
     # Builds the convolutional network that extracts visual features from each face frame
     model = Sequential(name="Face_CNN")
 
-    # Block 1
+    # Block 1 (64 filters, 48x48 -> 24x24): extracts low-level edges and local contrast
+    # Two stacked 3x3 Conv2D layers give the receptive field of a 5x5 filter with fewer parameters
+    # padding="same" preserves border pixels around the face
+    # activation="elu" + he_normal avoids dying gradients (unlike ReLU) by keeping smooth negative values
+    # BatchNormalization stabilizes mini-batch activations and speeds up training
+    # Dropout(0.45) randomly drops 45% of units to discourage memorizing actor-specific pixels
     model.add(Conv2D(64, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal", input_shape=input_shape))
     model.add(BatchNormalization())
     model.add(Conv2D(64, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal"))
@@ -177,7 +182,7 @@ def build_cnn(input_shape=(48, 48, 1)):
     model.add(MaxPooling2D((2, 2)))
     model.add(Dropout(0.45))
 
-    # Block 2
+    # Block 2 (128 filters, 24x24 -> 12x12): combines edges into basic facial textures
     model.add(Conv2D(128, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal"))
     model.add(BatchNormalization())
     model.add(Conv2D(128, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal"))
@@ -185,7 +190,7 @@ def build_cnn(input_shape=(48, 48, 1)):
     model.add(MaxPooling2D((2, 2)))
     model.add(Dropout(0.45))
 
-    # Block 3
+    # Block 3 (256 filters, 12x12 -> 6x6): captures mid-level facial parts (eyebrows, eyes, mouth)
     model.add(Conv2D(256, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal"))
     model.add(BatchNormalization())
     model.add(Conv2D(256, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal"))
@@ -193,17 +198,18 @@ def build_cnn(input_shape=(48, 48, 1)):
     model.add(MaxPooling2D((2, 2)))
     model.add(Dropout(0.4))
 
-    # Block 4
+    # Block 4 (512 filters on 6x6 maps): extracts high-level expression features
     model.add(Conv2D(512, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal"))
     model.add(BatchNormalization())
     model.add(Conv2D(512, (3, 3), activation="elu", padding="same", kernel_initializer="he_normal"))
     model.add(BatchNormalization())
     model.add(Dropout(0.4))
 
+    # GlobalMaxPool2D reduces each of the 512 feature maps to its strongest activation (512-D vector)
     model.add(GlobalMaxPool2D())
     return model
 
-#divided in two functions for leggibility
+# divided in two functions for leggibility
 def build_cnn_bilstm(input_shape=(3, 48, 48, 1), num_classes=5):
     # Applies the CNN across all 3 frames (TimeDistributed), then uses BiLSTM over time.
     cnn = build_cnn(input_shape[1:])
@@ -213,8 +219,14 @@ def build_cnn_bilstm(input_shape=(3, 48, 48, 1), num_classes=5):
     model.add(TimeDistributed(cnn, input_shape=input_shape, name="time_distributed_cnn"))
 
     # Stacked Bidirectional LSTMs to model temporal changes across the 3 frames
+    # BiLSTM 1 (128 units per direction = 256 total):
+    # Bidirectional reads the sequence both forward and backward
+    # return_sequences=True keeps all 3 time steps to feed into the second BiLSTM layer
+    # recurrent_activation="hard_sigmoid" for GPU compatibility
     model.add(Bidirectional(LSTM(128, return_sequences=True, recurrent_activation="hard_sigmoid")))
     model.add(Dropout(0.35))
+    # BiLSTM 2 (64 units per direction = 128 total):
+    # return_sequences=False outputs a single summary vector representing the 3-frame clip
     model.add(Bidirectional(LSTM(64, return_sequences=False, recurrent_activation="hard_sigmoid")))
     model.add(Dropout(0.45))
 
@@ -266,8 +278,8 @@ if __name__ == "__main__":
     print("Computed Class Weights (Train):", {CLASSES[k]: round(v, 4) for k, v in class_weight_dict.items()})
 
     # Build and compile the model
-    # - Nadam (lr=0.001): Adam optimizer with Nesterov momentum for smoother convergence
-    # - categorical_crossentropy: standard loss for mutually exclusive multi-class classification
+    # Nadam (lr=0.001): Adam optimizer with Nesterov momentum for smoother convergence
+    # categorical_crossentropy: standard loss for mutually exclusive multi-class classification
     print("\nInitializing model...")
     model = build_cnn_bilstm(INPUT_SHAPE, num_classes=len(CLASSES))
     model.compile(
@@ -278,9 +290,9 @@ if __name__ == "__main__":
     model.summary()
 
     # Standard training callbacks
-    # - ModelCheckpoint: saves model weights only when val_accuracy hits a new best
-    # - ReduceLROnPlateau: multiplies learning rate by 0.8 if val_accuracy stalls for 7 epochs
-    # - EarlyStopping: stops after 45 epochs without improvement and restores the best weights
+    # ModelCheckpoint: saves model weights only when val_accuracy hits a new best
+    # ReduceLROnPlateau: multiplies learning rate by 0.8 if val_accuracy stalls for 7 epochs
+    # EarlyStopping: stops after 45 epochs without improvement and restores the best weights
     callbacks = [
         ModelCheckpoint(CHECKPOINT_BEST, monitor="val_accuracy", save_best_only=True, verbose=1),
         ReduceLROnPlateau(monitor="val_accuracy", factor=0.8, patience=7, min_lr=1e-7, verbose=1),
