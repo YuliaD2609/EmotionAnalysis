@@ -1,0 +1,21 @@
+5-Fold Cross-Validation Results
+Mean Accuracy: 74.01% (+/- 3.05%)
+Best Fold: 3 (78.99%)
+
+Classification Report:
+              precision    recall  f1-score   support
+
+       happy       0.85      0.90      0.87       443
+       anger       0.79      0.74      0.77       419
+     sadness       0.66      0.64      0.65       402
+        fear       0.63      0.66      0.65       399
+
+    accuracy                           0.74      1663
+   macro avg       0.73      0.73      0.73      1663
+weighted avg       0.74      0.74      0.74      1663
+
+Confusion Matrix:
+[[397  14  20  12]
+ [ 21 310  31  57]
+ [ 32  29 259  82]
+ [ 15  37  85 262]]

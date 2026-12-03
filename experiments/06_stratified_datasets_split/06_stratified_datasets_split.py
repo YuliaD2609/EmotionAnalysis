@@ -185,18 +185,18 @@ def print_split_summary(train_idx, test_idx, y_int, groups, sources):
 
 # Data augmentation consistent across the 3 frames
 def augment_sequence(seq, rng):
-    #Applies identical geometric and brightness augmentations to all frames in a sequence
+    # Applies identical geometric and brightness augmentations to all frames in a sequence
     out = seq.copy()
     # 50% chance to mirror horizontally (faces are symmetric, so emotion stays the same)
     do_flip = rng.random() < 0.5
-    # Small rotation (-8 to +8 deg) simulates natural head tilt
+    # rotation (-8 to +8 deg) simulates natural head tilt
     angle = float(rng.uniform(-8.0, 8.0))
     # no zoom
     scale = 1.0
-    # Small shift (-2 to +2 px) stops the CNN from relying on fixed pixel positions
+    # shift (-2 to +2 px) stops the CNN from relying on fixed pixel positions
     tx = float(rng.uniform(-2.0, 2.0))
     ty = float(rng.uniform(-2.0, 2.0))
-    # Brightness offset (-0.08 to +0.08) handles lighting differences across datasets
+    # offset (-0.08 to +0.08) handles lighting differences across datasets
     bright_delta = float(rng.uniform(-0.08, 0.08))
 
     center = (IMG_SIZE / 2.0, IMG_SIZE / 2.0)
